@@ -1,0 +1,14 @@
+C:\Users\rishav\Desktop\EdTechEdge\services\user-service\src\main\java\com\edtech\userservice\controller\UserController.java
+C:\Users\rishav\Desktop\EdTechEdge\services\user-service\src\main\java\com\edtech\userservice\domain\User.java
+C:\Users\rishav\Desktop\EdTechEdge\services\user-service\src\main\java\com\edtech\userservice\domain\UserRole.java
+C:\Users\rishav\Desktop\EdTechEdge\services\user-service\src\main\java\com\edtech\userservice\domain\UserStatus.java
+C:\Users\rishav\Desktop\EdTechEdge\services\user-service\src\main\java\com\edtech\userservice\dto\RegisterUserRequest.java
+C:\Users\rishav\Desktop\EdTechEdge\services\user-service\src\main\java\com\edtech\userservice\dto\UpdateUserRequest.java
+C:\Users\rishav\Desktop\EdTechEdge\services\user-service\src\main\java\com\edtech\userservice\dto\UserResponse.java
+C:\Users\rishav\Desktop\EdTechEdge\services\user-service\src\main\java\com\edtech\userservice\exception\ApiError.java
+C:\Users\rishav\Desktop\EdTechEdge\services\user-service\src\main\java\com\edtech\userservice\exception\ApiExceptionHandler.java
+C:\Users\rishav\Desktop\EdTechEdge\services\user-service\src\main\java\com\edtech\userservice\exception\UserAlreadyExistsException.java
+C:\Users\rishav\Desktop\EdTechEdge\services\user-service\src\main\java\com\edtech\userservice\exception\UserNotFoundException.java
+C:\Users\rishav\Desktop\EdTechEdge\services\user-service\src\main\java\com\edtech\userservice\repository\UserRepository.java
+C:\Users\rishav\Desktop\EdTechEdge\services\user-service\src\main\java\com\edtech\userservice\service\UserService.java
+C:\Users\rishav\Desktop\EdTechEdge\services\user-service\src\main\java\com\edtech\userservice\UserServiceApplication.java

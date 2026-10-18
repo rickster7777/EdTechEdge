@@ -1,0 +1,25 @@
+server:
+  port: 8082
+  address: 127.0.0.1
+
+spring:
+  jackson:
+    deserialization:
+      adjust-dates-to-context-time-zone: false
+  datasource:
+    url: jdbc:postgresql://localhost:5432/edtech_session_service
+    driver-class-name: org.postgresql.Driver
+    username: edtech
+    password: ${DB_PASSWORD:change-me}
+  jpa:
+    hibernate:
+      ddl-auto: update
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+        format_sql: true
+
+logging:
+  level:
+    org.hibernate.SQL: INFO
+    org.springframework.web: INFO

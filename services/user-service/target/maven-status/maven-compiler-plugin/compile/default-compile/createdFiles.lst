@@ -1,0 +1,14 @@
+com\edtech\userservice\exception\ApiExceptionHandler.class
+com\edtech\userservice\exception\UserNotFoundException.class
+com\edtech\userservice\exception\UserAlreadyExistsException.class
+com\edtech\userservice\repository\UserRepository.class
+com\edtech\userservice\UserServiceApplication.class
+com\edtech\userservice\domain\User.class
+com\edtech\userservice\domain\UserStatus.class
+com\edtech\userservice\domain\UserRole.class
+com\edtech\userservice\dto\RegisterUserRequest.class
+com\edtech\userservice\dto\UpdateUserRequest.class
+com\edtech\userservice\exception\ApiError.class
+com\edtech\userservice\dto\UserResponse.class
+com\edtech\userservice\service\UserService.class
+com\edtech\userservice\controller\UserController.class
