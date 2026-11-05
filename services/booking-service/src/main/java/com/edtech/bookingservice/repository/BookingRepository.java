@@ -1,0 +1,26 @@
+package com.edtech.bookingservice.repository;
+
+import com.edtech.bookingservice.domain.Booking;
+import jakarta.persistence.LockModeType;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.QueryHints;
+import org.springframework.data.repository.query.Param;
+import jakarta.persistence.QueryHint;
+
+public interface BookingRepository extends JpaRepository<Booking, UUID> {
+
+    Optional<Booking> findByIdAndStudentId(UUID id, UUID studentId);
+
+    List<Booking> findByStudentIdOrderByCreatedAtDesc(UUID studentId);
+
+    boolean existsBySessionIdAndStudentId(UUID sessionId, UUID studentId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = "5000"))
+    @org.springframework.data.jpa.repository.Query("select b from Booking b where b.id = :id and b.studentId = :studentId")
+    Optional<Booking> findByIdAndStudentIdForUpdate(@Param("id") UUID id, @Param("studentId") UUID studentId);
+}

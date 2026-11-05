@@ -4,7 +4,7 @@ server:
 
 spring:
   datasource:
-    url: jdbc:postgresql://localhost:5432/edtech_user_service
+    url: ${USER_DB_URL:jdbc:postgresql://localhost:5432/edtech_user_service}
     driver-class-name: org.postgresql.Driver
     username: edtech
     password: ${DB_PASSWORD:change-me}

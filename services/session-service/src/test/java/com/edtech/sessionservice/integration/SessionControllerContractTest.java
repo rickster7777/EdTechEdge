@@ -13,6 +13,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.edtech.sessionservice.domain.SessionStatus;
 import com.edtech.sessionservice.domain.TeachingSession;
 import com.edtech.sessionservice.repository.SessionRepository;
+import com.edtech.sessionservice.repository.SessionOutboxRepository;
 import com.edtech.sessionservice.repository.TeacherScheduleLockRepository;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -42,11 +43,15 @@ class SessionControllerContractTest {
     @Autowired
     private SessionRepository sessionRepository;
 
+        @Autowired
+        private SessionOutboxRepository outboxRepository;
+
     @Autowired
     private TeacherScheduleLockRepository scheduleLockRepository;
 
     @BeforeEach
     void cleanUp() {
+                outboxRepository.deleteAll();
         sessionRepository.deleteAll();
         scheduleLockRepository.deleteAll();
     }
@@ -183,6 +188,23 @@ class SessionControllerContractTest {
         mockMvc.perform(post("/api/v1/sessions/{id}/publish", adjacent)
                         .header("X-Test-Teacher-Id", TEACHER_ID))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    void shouldRecordInventoryChangesForPublishedSessionLifecycle() throws Exception {
+        UUID sessionId = create("Inventory event", "2030-04-15T10:00:00Z", "2030-04-15T11:00:00Z");
+
+        mockMvc.perform(post("/api/v1/sessions/{id}/publish", sessionId)
+                        .header("X-Test-Teacher-Id", TEACHER_ID))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/v1/sessions/{id}/unpublish", sessionId)
+                        .header("X-Test-Teacher-Id", TEACHER_ID))
+                .andExpect(status().isOk());
+        mockMvc.perform(delete("/api/v1/sessions/{id}", sessionId)
+                        .header("X-Test-Teacher-Id", TEACHER_ID))
+                .andExpect(status().isOk());
+
+        assertEquals(3, outboxRepository.countBySessionId(sessionId));
     }
 
     @Test

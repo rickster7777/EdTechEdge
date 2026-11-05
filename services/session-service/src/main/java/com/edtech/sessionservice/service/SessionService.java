@@ -27,13 +27,16 @@ public class SessionService {
 
     private final SessionRepository sessionRepository;
     private final TeacherScheduleLockRepository scheduleLockRepository;
+    private final SessionOutboxService outboxService;
     private final JdbcTemplate jdbcTemplate;
 
     public SessionService(SessionRepository sessionRepository,
                           TeacherScheduleLockRepository scheduleLockRepository,
+                          SessionOutboxService outboxService,
                           JdbcTemplate jdbcTemplate) {
         this.sessionRepository = sessionRepository;
         this.scheduleLockRepository = scheduleLockRepository;
+        this.outboxService = outboxService;
         this.jdbcTemplate = jdbcTemplate;
     }
 
@@ -81,7 +84,11 @@ public class SessionService {
         }
         session.update(request.title().trim(), request.description(), request.sessionType(), request.capacity(),
                 request.startAt().toInstant(), request.endAt().toInstant(), request.timeZone());
-        return toResponse(sessionRepository.save(session));
+        TeachingSession saved = sessionRepository.saveAndFlush(session);
+        if (saved.getStatus() == SessionStatus.PUBLISHED) {
+            outboxService.recordInventoryChange(saved);
+        }
+        return toResponse(saved);
     }
 
     @Transactional
@@ -93,7 +100,9 @@ public class SessionService {
         }
         ensureNoOverlap(teacherId, session.getId(), session.getStartAt(), session.getEndAt());
         session.setStatus(SessionStatus.PUBLISHED);
-        return toResponse(sessionRepository.save(session));
+        TeachingSession saved = sessionRepository.saveAndFlush(session);
+        outboxService.recordInventoryChange(saved);
+        return toResponse(saved);
     }
 
     @Transactional
@@ -104,7 +113,9 @@ public class SessionService {
             throw new SessionConflictException("Cancelled sessions cannot be unpublished");
         }
         session.setStatus(SessionStatus.DRAFT);
-        return toResponse(sessionRepository.save(session));
+        TeachingSession saved = sessionRepository.saveAndFlush(session);
+        outboxService.recordInventoryChange(saved);
+        return toResponse(saved);
     }
 
     @Transactional
@@ -112,7 +123,9 @@ public class SessionService {
         acquireTeacherLock(teacherId);
         TeachingSession session = findOwnedSession(id, teacherId);
         session.setStatus(SessionStatus.CANCELLED);
-        return toResponse(sessionRepository.save(session));
+        TeachingSession saved = sessionRepository.saveAndFlush(session);
+        outboxService.recordInventoryChange(saved);
+        return toResponse(saved);
     }
 
     private void validate(SessionRequest request) {

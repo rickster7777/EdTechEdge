@@ -8,7 +8,11 @@ The service binds to `127.0.0.1:8082`. Do not change this or expose the unauthen
 
 ## Database
 
-The service owns a separate PostgreSQL database named `edtech_session_service` and uses the existing `edtech` database user convention. Set `DB_PASSWORD` in the local process environment before launch; the `change-me` fallback is only a placeholder and must not be used for a real database. PostgreSQL is the default runtime database. Hibernate `ddl-auto: update` matches the current User Service convention; tests use isolated H2 with PostgreSQL compatibility mode.
+The service owns a separate PostgreSQL database named `edtech_session_service` and uses the existing `edtech` database user convention. Set `DB_PASSWORD` in the local process environment before launch; the fallback is only for local development. PostgreSQL is the default runtime database. Flyway applies versioned schema migrations and Hibernate validates the resulting schema. Tests use isolated H2 with PostgreSQL compatibility mode.
+
+## Booking inventory events
+
+Session publication, edits while published, unpublishing, and cancellation write a versioned inventory event to the `session_outbox_events` table in the same transaction as the session change. A scheduled relay publishes pending rows to Kafka topic `edtech.session-inventory.v1`, keyed by session ID. Delivery is at least once; consumers must tolerate duplicate events. The outbox retains failed events and records retry attempts and the last error.
 
 ## Run and test
 
@@ -19,6 +23,8 @@ $env:DB_PASSWORD = "<local database password>"
 mvn spring-boot:run
 mvn test
 ```
+
+For the full local stack, start from the repository root with `docker compose up --build`. It binds service ports to loopback only. The Compose default database password is for local development only; set `POSTGRES_PASSWORD` to a non-default value for a shared development environment.
 
 ## API
 

@@ -3,23 +3,41 @@ server:
   address: 127.0.0.1
 
 spring:
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+      properties:
+        enable.idempotence: true
   jackson:
     deserialization:
       adjust-dates-to-context-time-zone: false
   datasource:
-    url: jdbc:postgresql://localhost:5432/edtech_session_service
+    url: ${SESSION_DB_URL:jdbc:postgresql://localhost:5432/edtech_session_service}
     driver-class-name: org.postgresql.Driver
     username: edtech
     password: ${DB_PASSWORD:change-me}
   jpa:
+    open-in-view: false
     hibernate:
-      ddl-auto: update
+      ddl-auto: validate
     properties:
       hibernate:
         dialect: org.hibernate.dialect.PostgreSQLDialect
         format_sql: true
+  flyway:
+    baseline-on-migrate: true
+    baseline-version: 1
 
 logging:
   level:
     org.hibernate.SQL: INFO
     org.springframework.web: INFO
+
+app:
+  kafka:
+    enabled: ${KAFKA_ENABLED:true}
+    session-inventory-topic: edtech.session-inventory.v1
+    outbox-poll-interval: 1000

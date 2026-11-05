@@ -1,0 +1,17 @@
+.git
+**/target
+**/.idea
+**/.vscode
+**/node_modules
+**/*.log
+next.md
+EdTechEdge.txt
+
+# Local environment files and secrets
+.env
+.env.*
+!.env.example
+
+# OS-generated files
+.DS_Store
+Thumbs.db
