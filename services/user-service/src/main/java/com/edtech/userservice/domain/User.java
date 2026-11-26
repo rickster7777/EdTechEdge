@@ -1,6 +1,7 @@
 package com.edtech.userservice.domain;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.EntityListeners;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -14,9 +15,19 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+import org.springframework.data.annotation.CreatedDate;
+import org.springframework.data.annotation.LastModifiedDate;
+import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
 @Entity
 @Table(name = "users")
+@EntityListeners(AuditingEntityListener.class)
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class User {
 
     @Id
@@ -38,115 +49,48 @@ public class User {
     private String fullName;
 
     @Column
+    @Setter
     private String phoneNumber;
 
     @NotNull
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
+    @Setter
     private UserRole role;
 
     @NotNull
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
+    @Setter
     private UserStatus status;
 
     @Column
+    @Setter
     private UUID instituteId;
 
+    @CreatedDate
     @Column(nullable = false, updatable = false)
     private Instant createdAt;
 
+    @LastModifiedDate
     @Column(nullable = false)
     private Instant updatedAt;
 
-    protected User() {
-    }
-
-    public User(String email, String passwordHash, String fullName, String phoneNumber, UserRole role, UserStatus status,
-                UUID instituteId) {
-        this.email = email.trim();
-        this.passwordHash = passwordHash;
-        this.fullName = fullName.trim();
-        this.phoneNumber = phoneNumber;
-        this.role = role;
-        this.status = status;
-        this.instituteId = instituteId;
-        this.createdAt = Instant.now();
-        this.updatedAt = this.createdAt;
-    }
-
-    public UUID getId() {
-        return id;
-    }
-
-    public String getEmail() {
-        return email;
-    }
-
-    public void setEmail(String email) {
-        this.email = email.trim();
-        this.updatedAt = Instant.now();
-    }
-
-    public String getPasswordHash() {
-        return passwordHash;
-    }
-
-    public void setPasswordHash(String passwordHash) {
-        this.passwordHash = passwordHash;
-        this.updatedAt = Instant.now();
-    }
-
-    public String getFullName() {
-        return fullName;
+    public static User register(String email, String passwordHash, String fullName, String phoneNumber,
+                                UserRole role, UUID instituteId) {
+        User user = new User();
+        user.email = email.trim();
+        user.passwordHash = passwordHash;
+        user.fullName = fullName.trim();
+        user.phoneNumber = phoneNumber;
+        user.role = role;
+        user.status = UserStatus.ACTIVE;
+        user.instituteId = instituteId;
+        return user;
     }
 
     public void setFullName(String fullName) {
         this.fullName = fullName.trim();
-        this.updatedAt = Instant.now();
     }
 
-    public String getPhoneNumber() {
-        return phoneNumber;
-    }
-
-    public void setPhoneNumber(String phoneNumber) {
-        this.phoneNumber = phoneNumber;
-        this.updatedAt = Instant.now();
-    }
-
-    public UserRole getRole() {
-        return role;
-    }
-
-    public void setRole(UserRole role) {
-        this.role = role;
-        this.updatedAt = Instant.now();
-    }
-
-    public UserStatus getStatus() {
-        return status;
-    }
-
-    public void setStatus(UserStatus status) {
-        this.status = status;
-        this.updatedAt = Instant.now();
-    }
-
-    public UUID getInstituteId() {
-        return instituteId;
-    }
-
-    public void setInstituteId(UUID instituteId) {
-        this.instituteId = instituteId;
-        this.updatedAt = Instant.now();
-    }
-
-    public Instant getCreatedAt() {
-        return createdAt;
-    }
-
-    public Instant getUpdatedAt() {
-        return updatedAt;
-    }
 }

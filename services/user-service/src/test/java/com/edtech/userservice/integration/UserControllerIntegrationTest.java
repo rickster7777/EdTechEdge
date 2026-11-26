@@ -51,7 +51,9 @@ class UserControllerIntegrationTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.email").value("student@example.com"))
                 .andExpect(jsonPath("$.role").value("STUDENT"))
-                .andExpect(jsonPath("$.status").value("ACTIVE"));
+                .andExpect(jsonPath("$.status").value("ACTIVE"))
+                .andExpect(jsonPath("$.createdAt").isNotEmpty())
+                .andExpect(jsonPath("$.updatedAt").isNotEmpty());
 
         var persistedUser = userRepository.findByEmail("student@example.com").orElseThrow();
         org.junit.jupiter.api.Assertions.assertNotEquals("secret123", persistedUser.getPasswordHash());

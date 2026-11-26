@@ -2,7 +2,6 @@ package com.edtech.userservice.service;
 
 import com.edtech.userservice.domain.User;
 import com.edtech.userservice.domain.UserRole;
-import com.edtech.userservice.domain.UserStatus;
 import com.edtech.userservice.dto.RegisterUserRequest;
 import com.edtech.userservice.dto.UpdateUserRequest;
 import com.edtech.userservice.dto.UserResponse;
@@ -21,6 +20,8 @@ public class UserService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
 
+    // Constructor injection for UserRepository and PasswordEncoder these are dependencies that the UserService needs to perform its operations. 
+    // Spring will automatically inject the appropriate beans when creating an instance of UserService.
     public UserService(UserRepository userRepository, PasswordEncoder passwordEncoder) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
@@ -33,13 +34,12 @@ public class UserService {
             throw new UserAlreadyExistsException(email);
         }
 
-        User user = new User(
+        User user = User.register(
                 email,
                 passwordEncoder.encode(request.password()),
                 request.fullName(),
                 request.phoneNumber(),
                 request.role() == null ? UserRole.STUDENT : request.role(),
-                UserStatus.ACTIVE,
                 request.instituteId()
         );
 

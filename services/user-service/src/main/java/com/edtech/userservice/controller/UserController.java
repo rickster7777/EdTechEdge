@@ -23,10 +23,13 @@ public class UserController {
 
     private final UserService userService;
 
+    // Constructor injection for UserService
     public UserController(UserService userService) {
         this.userService = userService;
     }
 
+    // @Valid checks the request body against the constraints defined in the RegisterUserRequest class.
+    // If any constraint is violated, a MethodArgumentNotValidException will be thrown, and Spring will return a 400 Bad Request response with details about the validation errors.
     @PostMapping("/users")
     public ResponseEntity<UserResponse> createUser(@Valid @RequestBody RegisterUserRequest request) {
         UserResponse createdUser = userService.registerUser(request);

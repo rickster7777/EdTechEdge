@@ -27,3 +27,9 @@ public record RegisterUserRequest(
         UUID instituteId
 ) {
 }
+
+/*
+Request DTO = What we accept.
+Entity = What we store.
+Response DTO = What we reveal.
+*/
