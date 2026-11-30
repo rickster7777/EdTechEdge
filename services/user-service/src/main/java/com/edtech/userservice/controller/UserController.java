@@ -5,7 +5,6 @@ import com.edtech.userservice.dto.UpdateUserRequest;
 import com.edtech.userservice.dto.UserResponse;
 import com.edtech.userservice.service.UserService;
 import jakarta.validation.Valid;
-import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -34,11 +33,6 @@ public class UserController {
     public ResponseEntity<UserResponse> createUser(@Valid @RequestBody RegisterUserRequest request) {
         UserResponse createdUser = userService.registerUser(request);
         return ResponseEntity.status(HttpStatus.CREATED).body(createdUser);
-    }
-
-    @GetMapping("/users")
-    public List<UserResponse> listUsers() {
-        return userService.getUsers();
     }
 
     @GetMapping("/users/{userId}")

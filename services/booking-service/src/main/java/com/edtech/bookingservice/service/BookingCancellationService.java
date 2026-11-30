@@ -3,37 +3,42 @@ package com.edtech.bookingservice.service;
 import com.edtech.bookingservice.domain.Booking;
 import com.edtech.bookingservice.domain.BookingStatus;
 import com.edtech.bookingservice.dto.BookingResponse;
+import com.edtech.bookingservice.exception.BookingDependencyException;
+import com.edtech.bookingservice.exception.BookingConflictException;
 import com.edtech.bookingservice.exception.BookingNotFoundException;
-import com.edtech.bookingservice.repository.BookableSessionRepository;
 import com.edtech.bookingservice.repository.BookingRepository;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.client.RestClientException;
 
 @Service
 public class BookingCancellationService {
 
     private final BookingRepository bookingRepository;
-    private final BookableSessionRepository sessionRepository;
+    private final SessionServiceClient sessionServiceClient;
+    private final BookingTransactionService transactionService;
 
     public BookingCancellationService(BookingRepository bookingRepository,
-                                      BookableSessionRepository sessionRepository) {
+                                      SessionServiceClient sessionServiceClient,
+                                      BookingTransactionService transactionService) {
         this.bookingRepository = bookingRepository;
-        this.sessionRepository = sessionRepository;
+        this.sessionServiceClient = sessionServiceClient;
+        this.transactionService = transactionService;
     }
 
-    @Transactional
     public BookingResponse cancel(UUID studentId, UUID bookingId) {
-        Booking booking = bookingRepository.findByIdAndStudentIdForUpdate(bookingId, studentId)
+        Booking booking = bookingRepository.findByIdAndStudentId(bookingId, studentId)
                 .orElseThrow(() -> new BookingNotFoundException("Booking not found"));
-        if (booking.getStatus() == BookingStatus.CONFIRMED) {
-            if (sessionRepository.releaseSeat(booking.getSessionId()) != 1) {
-                throw new IllegalStateException("Unable to release the booking seat");
-            }
-            booking.cancel();
-            bookingRepository.save(booking);
+        if (booking.getStatus() == BookingStatus.PENDING) {
+            throw new BookingConflictException("Pending bookings cannot be cancelled while reservation is in progress");
         }
-        return new BookingResponse(booking.getId(), booking.getSessionId(), booking.getStudentId(),
-                booking.getStatus(), booking.getCreatedAt(), booking.getUpdatedAt());
+        if (booking.getStatus() != BookingStatus.CANCELLED && booking.getReservationId() != null) {
+            try {
+                sessionServiceClient.release(booking.getReservationId());
+            } catch (RestClientException exception) {
+                throw new BookingDependencyException("Session Service could not release the reserved seat", exception);
+            }
+        }
+        return transactionService.cancel(bookingId);
     }
 }

@@ -1,42 +1,40 @@
 package com.edtech.bookingservice.service;
 
 import com.edtech.bookingservice.domain.Booking;
-import com.edtech.bookingservice.domain.BookableSession;
-import com.edtech.bookingservice.domain.InventoryStatus;
-import com.edtech.bookingservice.dto.BookableSessionResponse;
+import com.edtech.bookingservice.dto.SessionCatalogResponse;
 import com.edtech.bookingservice.dto.BookingResponse;
 import com.edtech.bookingservice.exception.BookingNotFoundException;
-import com.edtech.bookingservice.repository.BookableSessionRepository;
 import com.edtech.bookingservice.repository.BookingRepository;
-import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.client.RestClientResponseException;
 
 @Service
 public class BookingQueryService {
 
     private final BookingRepository bookingRepository;
-    private final BookableSessionRepository sessionRepository;
+    private final SessionServiceClient sessionServiceClient;
 
-    public BookingQueryService(BookingRepository bookingRepository, BookableSessionRepository sessionRepository) {
+    public BookingQueryService(BookingRepository bookingRepository, SessionServiceClient sessionServiceClient) {
         this.bookingRepository = bookingRepository;
-        this.sessionRepository = sessionRepository;
+        this.sessionServiceClient = sessionServiceClient;
     }
 
-    @Transactional(readOnly = true)
-    public List<BookableSessionResponse> listSessions() {
-        return sessionRepository.findAvailable(InventoryStatus.PUBLISHED, Instant.now())
-                .stream().map(BookableSessionResponse::from).toList();
+    public List<SessionCatalogResponse> listSessions() {
+        return sessionServiceClient.listSessions();
     }
 
-    @Transactional(readOnly = true)
-    public BookableSessionResponse getSession(UUID sessionId) {
-        BookableSession session = sessionRepository.findById(sessionId)
-                .filter(item -> item.getStatus() == InventoryStatus.PUBLISHED)
-                .orElseThrow(() -> new BookingNotFoundException("Session not found"));
-        return BookableSessionResponse.from(session);
+    public SessionCatalogResponse getSession(UUID sessionId) {
+        try {
+            return sessionServiceClient.getSession(sessionId);
+        } catch (RestClientResponseException exception) {
+            if (exception.getStatusCode().value() == 404) {
+                throw new BookingNotFoundException("Session not found");
+            }
+            throw exception;
+        }
     }
 
     @Transactional(readOnly = true)
@@ -52,6 +50,7 @@ public class BookingQueryService {
 
     private BookingResponse toResponse(Booking booking) {
         return new BookingResponse(booking.getId(), booking.getSessionId(), booking.getStudentId(),
+                booking.getTeacherId(), booking.getReservationId(), booking.getExpiresAt(),
                 booking.getStatus(), booking.getCreatedAt(), booking.getUpdatedAt());
     }
 }

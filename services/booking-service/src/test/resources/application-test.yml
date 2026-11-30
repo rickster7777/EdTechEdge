@@ -14,5 +14,13 @@ spring:
       auto-offset-reset: earliest
 
 app:
+  booking:
+    max-active-bookings: 3
+    pending-retry-interval: 3600000
+  services:
+    session:
+      base-url: http://localhost:8082
+    user:
+      base-url: http://localhost:8081
   kafka:
     enabled: false

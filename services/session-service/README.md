@@ -10,9 +10,11 @@ The service binds to `127.0.0.1:8082`. Do not change this or expose the unauthen
 
 The service owns a separate PostgreSQL database named `edtech_session_service` and uses the existing `edtech` database user convention. Set `DB_PASSWORD` in the local process environment before launch; the fallback is only for local development. PostgreSQL is the default runtime database. Flyway applies versioned schema migrations and Hibernate validates the resulting schema. Tests use isolated H2 with PostgreSQL compatibility mode.
 
-## Booking inventory events
+## Session and reservation events
 
-Session publication, edits while published, unpublishing, and cancellation write a versioned inventory event to the `session_outbox_events` table in the same transaction as the session change. A scheduled relay publishes pending rows to Kafka topic `edtech.session-inventory.v1`, keyed by session ID. Delivery is at least once; consumers must tolerate duplicate events. The outbox retains failed events and records retry attempts and the last error.
+Session publication, edits while published, unpublishing, and cancellation write a versioned session event to `session_outbox_events`. Reservation holds, confirmations, expirations, and releases write events to `reservation_outbox_events` in the same transaction as their state changes. Scheduled relays publish the respective topics `edtech.session-inventory.v1` and `edtech.reservation-events.v1`. Delivery is at least once; consumers must tolerate duplicates. Failed events remain in the outbox with retry details.
+
+Session Service is the source of truth for available seats. It atomically decrements `available_seats` when it creates a hold, releases that seat exactly once when a hold expires or is released, and does not automatically expire confirmed reservations. The five-minute hold duration and expiration polling interval are configurable.
 
 ## Run and test
 
@@ -36,6 +38,10 @@ All routes are rooted at `/api/v1/sessions`.
 - `PUT /sessions/{id}` replaces editable session fields; requires the owner test identity.
 - `POST /sessions/{id}/publish`, `POST /sessions/{id}/unpublish`, and `DELETE /sessions/{id}` manage publication/cancellation.
 
-The create/update body contains title, description, `sessionType` (`ONE_TO_ONE` or `GROUP`), capacity, `startAt`, `endAt`, and an IANA `timeZone`. Timestamps must include an offset, e.g. `2030-01-15T10:00:00-05:00`; the offset is validated against the supplied zone and stored as an absolute UTC instant alongside the zone identifier. One-to-one capacity is fixed at 1; group capacity is 1–5. Session definitions only declare the capacity limit; Booking Service owns seat allocation and booking counts.
+The create/update body contains title, description, `sessionType` (`ONE_TO_ONE` or `GROUP`), capacity, `startAt`, `endAt`, and an IANA `timeZone`. Timestamps must include an offset, e.g. `2030-01-15T10:00:00-05:00`; the offset is validated against the supplied zone and stored as an absolute UTC instant alongside the zone identifier. One-to-one capacity is fixed at 1; group capacity is 1–5. Session responses include `availableSeats`.
+
+The internal reservation API is rooted at `/internal/reservations`. `POST /internal/reservations` creates an idempotent hold using `reservationRequestId`, `bookingId`, `sessionId`, and `studentId`; `POST /{reservationId}/confirm` confirms a valid hold; `POST /{reservationId}/release` releases an active reservation. `GET /by-request/{reservationRequestId}` supports workflow reconciliation. The equivalent `/api/v1/internal/reservations` paths remain available for local compatibility.
+
+Booking Service coordinates reservations synchronously and never stores a local seat counter. Cancellation of a session releases its active reservations; Booking Service receives the session-cancellation event and updates affected booking records asynchronously.
 
 Published intervals use half-open overlap semantics (`existing.start < requested.end && existing.end > requested.start`), so adjacent sessions are allowed. Mutations acquire a database-backed pessimistic lock row per teacher before checking overlaps. PostgreSQL uses atomic `INSERT ... ON CONFLICT DO NOTHING` for first-time lock rows; H2 tests use its atomic `MERGE` equivalent. This avoids concurrent first-time requests racing to create an unlocked schedule.

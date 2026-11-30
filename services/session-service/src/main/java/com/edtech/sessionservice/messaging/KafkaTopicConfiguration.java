@@ -15,4 +15,9 @@ public class KafkaTopicConfiguration {
     NewTopic sessionInventoryTopic(@Value("${app.kafka.session-inventory-topic}") String topic) {
         return TopicBuilder.name(topic).partitions(3).replicas(1).build();
     }
+
+    @Bean
+    NewTopic reservationEventsTopic(@Value("${app.kafka.reservation-events-topic}") String topic) {
+        return TopicBuilder.name(topic).partitions(3).replicas(1).build();
+    }
 }

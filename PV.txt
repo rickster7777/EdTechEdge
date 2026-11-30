@@ -1,0 +1,32 @@
+vT9#qL2@pX7!mR5$zK8
+
+
+
+cc61580b83995f4b
+d72e3adb0bea1170
+02f6837030f93341
+62dd9210b0e6eef0
+00a3639dbda04edc
+
+
+Based on what you're describing, this falls into a gray area that depends heavily on Amazon's specific VRP scope definition.
+Here's the breakdown:
+Factors that might work against scope:
+It's a device-type restriction bypass rather than a traditional security vulnerability (RCE, auth bypass, data exposure, etc.)
+It's enforced on the client side (web browser), which Amazon may consider a business logic/feature boundary rather than a security issue
+It requires manual user interaction to exploit
+Amazon Prime Lite is likely a business model restriction, not a security control
+Factors that might work in favor of scope:
+If the bypass allows unauthorized access to paid/premium content that the user shouldn't have access to, it could be framed as an authorization bypass
+If it involves manipulating client-side restrictions to access server-side protected resources, some programs do consider this a security issue
+My recommendation:
+Since I can't confirm Amazon's exact scope requirements, reach out to their security team first before spending time writing a full report. Many VRPs allow you to submit a brief description to ask "is this in scope?" before you do the detailed work. This saves you time and gets clarity directly from them.
+If you do submit, frame it as an authorization/eligibility enforcement bypass rather than a device restriction, and clearly explain what unauthorized access or content the user gains.
+Does Amazon's VRP have a contact email or submission form where you could ask first?
+
+
+
+Here are your options for getting that clarification directly from Amazon:
+Submit a question via HackerOne – You can reach out to the Amazon VRP team directly through the HackerOne messaging/disclosure system.
+Check the HackerOne program page – Sometimes programs post clarifications or FAQs in their policy page or respond to public questions.
+Submit the report with a caveat – You could note in your report that you're unsure if primevideo.com is in scope and ask Amazon to confirm. The worst case is they mark it as out of scope.

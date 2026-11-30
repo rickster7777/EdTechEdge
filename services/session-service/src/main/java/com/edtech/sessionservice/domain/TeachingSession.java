@@ -37,6 +37,9 @@ public class TeachingSession {
     private int capacity;
 
     @Column(nullable = false)
+    private int availableSeats;
+
+    @Column(nullable = false)
     private Instant startAt;
 
     @Column(nullable = false)
@@ -69,6 +72,7 @@ public class TeachingSession {
         this.description = description;
         this.sessionType = sessionType;
         this.capacity = capacity;
+        this.availableSeats = capacity;
         this.startAt = startAt;
         this.endAt = endAt;
         this.timeZone = timeZone;
@@ -79,10 +83,12 @@ public class TeachingSession {
 
     public void update(String title, String description, SessionType sessionType, int capacity,
                        Instant startAt, Instant endAt, String timeZone) {
+        int occupiedSeats = this.capacity - availableSeats;
         this.title = title;
         this.description = description;
         this.sessionType = sessionType;
         this.capacity = capacity;
+        this.availableSeats = capacity - occupiedSeats;
         this.startAt = startAt;
         this.endAt = endAt;
         this.timeZone = timeZone;
@@ -116,6 +122,14 @@ public class TeachingSession {
 
     public int getCapacity() {
         return capacity;
+    }
+
+    public int getAvailableSeats() {
+        return availableSeats;
+    }
+
+    public int getOccupiedSeats() {
+        return capacity - availableSeats;
     }
 
     public Instant getStartAt() {

@@ -15,7 +15,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -33,9 +32,6 @@ class UserControllerIntegrationTest {
     @Autowired
     private UserRepository userRepository;
 
-    @Autowired
-    private PasswordEncoder passwordEncoder;
-
     @BeforeEach
     void cleanUp() {
         userRepository.deleteAll();
@@ -43,30 +39,35 @@ class UserControllerIntegrationTest {
 
     @Test
     void shouldCreateUserAndReadItBack() throws Exception {
-        String payload = "{\"email\":\"student@example.com\",\"password\":\"secret123\",\"fullName\":\"Test Student\",\"phoneNumber\":\"12345\",\"role\":\"STUDENT\"}";
+        String payload = "{\"email\":\" Student@Example.com \",\"fullName\":\"Test Student\","
+                + "\"phoneNumber\":\"12345\",\"userType\":\"STUDENT\","
+                + "\"profileImage\":\"https://example.com/student.png\"}";
 
-        mockMvc.perform(post("/api/v1/users")
+        String response = mockMvc.perform(post("/api/v1/users")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(payload))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.email").value("student@example.com"))
-                .andExpect(jsonPath("$.role").value("STUDENT"))
+                .andExpect(jsonPath("$.userType").value("STUDENT"))
                 .andExpect(jsonPath("$.status").value("ACTIVE"))
+                .andExpect(jsonPath("$.profileImage").value("https://example.com/student.png"))
                 .andExpect(jsonPath("$.createdAt").isNotEmpty())
-                .andExpect(jsonPath("$.updatedAt").isNotEmpty());
+                .andExpect(jsonPath("$.updatedAt").isNotEmpty())
+                .andReturn().getResponse().getContentAsString();
 
         var persistedUser = userRepository.findByEmail("student@example.com").orElseThrow();
-        org.junit.jupiter.api.Assertions.assertNotEquals("secret123", persistedUser.getPasswordHash());
-        org.junit.jupiter.api.Assertions.assertTrue(passwordEncoder.matches("secret123", persistedUser.getPasswordHash()));
+        org.junit.jupiter.api.Assertions.assertEquals("student@example.com", persistedUser.getEmail());
 
-        mockMvc.perform(get("/api/v1/users"))
+        UUID userId = UUID.fromString(objectMapper.readTree(response).get("id").asText());
+        mockMvc.perform(get("/api/v1/users/{userId}", userId))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].email").value("student@example.com"));
+                .andExpect(jsonPath("$.email").value("student@example.com"));
     }
 
     @Test
-    void shouldRejectDuplicateEmail() throws Exception {
-        String payload = "{\"email\":\"teacher@example.com\",\"password\":\"secret123\",\"fullName\":\"Test Teacher\",\"role\":\"TEACHER\"}";
+    void shouldRejectDuplicateEmailIgnoringCaseAndWhitespace() throws Exception {
+        String payload = "{\"email\":\"teacher@example.com\",\"fullName\":\"Test Teacher\","
+                + "\"userType\":\"TEACHER\"}";
 
         mockMvc.perform(post("/api/v1/users")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -75,13 +76,15 @@ class UserControllerIntegrationTest {
 
         mockMvc.perform(post("/api/v1/users")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(payload))
+                        .content("{\"email\":\" Teacher@Example.com \","
+                                + "\"fullName\":\"Another Teacher\",\"userType\":\"TEACHER\"}"))
                 .andExpect(status().isConflict());
     }
 
     @Test
     void shouldAllowUpdatingUserProfile() throws Exception {
-        String createPayload = "{\"email\":\"admin@example.com\",\"password\":\"secret123\",\"fullName\":\"Admin User\",\"role\":\"INSTITUTE_ADMIN\"}";
+        String createPayload = "{\"email\":\"teacher@example.com\",\"fullName\":\"Test Teacher\","
+                + "\"userType\":\"TEACHER\"}";
         String created = mockMvc.perform(post("/api/v1/users")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(createPayload))
@@ -89,14 +92,24 @@ class UserControllerIntegrationTest {
                 .andReturn().getResponse().getContentAsString();
 
         UUID id = UUID.fromString(objectMapper.readTree(created).get("id").asText());
-        String updatePayload = "{\"fullName\":\"Updated Admin\",\"status\":\"INACTIVE\",\"role\":\"PLATFORM_ADMIN\"}";
+        String updatePayload = "{\"fullName\":\"Updated Teacher\","
+                + "\"profileImage\":\"https://example.com/teacher.png\"}";
 
         mockMvc.perform(put("/api/v1/users/{userId}", id)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(updatePayload))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.fullName").value("Updated Admin"))
-                .andExpect(jsonPath("$.status").value("INACTIVE"))
-                .andExpect(jsonPath("$.role").value("PLATFORM_ADMIN"));
+                .andExpect(jsonPath("$.fullName").value("Updated Teacher"))
+                .andExpect(jsonPath("$.profileImage").value("https://example.com/teacher.png"))
+                .andExpect(jsonPath("$.userType").value("TEACHER"));
+    }
+
+    @Test
+    void shouldRejectCreationOfPrivilegedRoles() throws Exception {
+        mockMvc.perform(post("/api/v1/users")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"admin@example.com\",\"fullName\":\"Admin\","
+                                + "\"userType\":\"PLATFORM_ADMIN\"}"))
+                .andExpect(status().isBadRequest());
     }
 }

@@ -6,4 +6,7 @@ spring:
     password:
   jpa:
     hibernate:
-      ddl-auto: create-drop
+      ddl-auto: validate
+  flyway:
+    baseline-on-migrate: true
+    baseline-version: 1

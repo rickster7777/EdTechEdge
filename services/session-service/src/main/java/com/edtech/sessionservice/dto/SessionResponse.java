@@ -12,6 +12,7 @@ public record SessionResponse(
         String description,
         SessionType sessionType,
         int capacity,
+        int availableSeats,
         Instant startAt,
         Instant endAt,
         String timeZone,

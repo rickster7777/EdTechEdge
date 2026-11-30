@@ -16,9 +16,11 @@ Set `POSTGRES_PASSWORD` before starting the stack to override the local-only def
 
 ## Booking flow
 
-Create and publish an eligible session through Session Service using `X-Test-Teacher-Id`. Session Service writes the inventory update and outbox row atomically, then its relay publishes the event to `edtech.session-inventory.v1`. Booking Service consumes it into its own inventory before the session appears in discovery. Create bookings at `POST /api/v1/bookings` with `X-Test-Student-Id`, `Idempotency-Key`, and a JSON `sessionId`.
+Session Service is the source of truth for session details and seat availability. It atomically decrements `available_seats` when it creates a temporary reservation, then expires or confirms/releases that reservation in its own database. Booking Service validates the student with User Service, calls Session Service synchronously to reserve and confirm a seat, and stores the booking record without maintaining a local seat counter. Its pending-workflow recovery retries idempotently after partial failures.
 
-The local Kafka topic has three partitions and one replica. Booking consumes inventory updates idempotently and rejects stale session versions. Failed consumer messages are retried and then sent to `edtech.session-inventory.v1.DLT`. These settings are local single-broker defaults, not a production Kafka availability configuration.
+Create a booking at `POST /api/v1/bookings` with `X-Test-Student-Id`, `Idempotency-Key`, and a JSON `sessionId`. `GET /api/v1/sessions` proxies the published catalog from Session Service. Session and Booking use transactional outboxes for asynchronous events; those events do not replace synchronous reservation responses. The initial workflow is payment-free; Payment Service integration is a future capability, while expiring holds provide the reservation boundary needed for it.
+
+The Booking Service migration discards the prototype's local session inventory and booking rows, as selected for this architecture change. It does not remove PostgreSQL or Kafka volumes. The local Kafka topics have three partitions and one replica; these are single-broker development defaults, not a production availability configuration.
 
 ## Tests
 

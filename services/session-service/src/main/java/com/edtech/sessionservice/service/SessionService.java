@@ -28,15 +28,18 @@ public class SessionService {
     private final SessionRepository sessionRepository;
     private final TeacherScheduleLockRepository scheduleLockRepository;
     private final SessionOutboxService outboxService;
+    private final SessionReservationService reservationService;
     private final JdbcTemplate jdbcTemplate;
 
     public SessionService(SessionRepository sessionRepository,
                           TeacherScheduleLockRepository scheduleLockRepository,
                           SessionOutboxService outboxService,
+                          SessionReservationService reservationService,
                           JdbcTemplate jdbcTemplate) {
         this.sessionRepository = sessionRepository;
         this.scheduleLockRepository = scheduleLockRepository;
         this.outboxService = outboxService;
+        this.reservationService = reservationService;
         this.jdbcTemplate = jdbcTemplate;
     }
 
@@ -79,6 +82,9 @@ public class SessionService {
         if (session.getStatus() == SessionStatus.CANCELLED) {
             throw new SessionConflictException("Cancelled sessions cannot be updated");
         }
+        if (request.capacity() < session.getOccupiedSeats()) {
+            throw new SessionConflictException("Capacity cannot be lower than existing reservations");
+        }
         if (session.getStatus() == SessionStatus.PUBLISHED) {
             ensureNoOverlap(teacherId, session.getId(), request.startAt().toInstant(), request.endAt().toInstant());
         }
@@ -114,8 +120,10 @@ public class SessionService {
         }
         session.setStatus(SessionStatus.DRAFT);
         TeachingSession saved = sessionRepository.saveAndFlush(session);
-        outboxService.recordInventoryChange(saved);
-        return toResponse(saved);
+        reservationService.releaseHoldsForSession(session.getId());
+        TeachingSession current = findSession(saved.getId());
+        outboxService.recordInventoryChange(current);
+        return toResponse(current);
     }
 
     @Transactional
@@ -124,8 +132,10 @@ public class SessionService {
         TeachingSession session = findOwnedSession(id, teacherId);
         session.setStatus(SessionStatus.CANCELLED);
         TeachingSession saved = sessionRepository.saveAndFlush(session);
-        outboxService.recordInventoryChange(saved);
-        return toResponse(saved);
+        reservationService.releaseAllForCancelledSession(session.getId());
+        TeachingSession current = findSession(saved.getId());
+        outboxService.recordInventoryChange(current);
+        return toResponse(current);
     }
 
     private void validate(SessionRequest request) {
@@ -192,6 +202,7 @@ public class SessionService {
     private SessionResponse toResponse(TeachingSession session) {
         return new SessionResponse(session.getId(), session.getTeacherId(), session.getTitle(),
                 session.getDescription(), session.getSessionType(), session.getCapacity(),
+                session.getAvailableSeats(),
                 session.getStartAt(), session.getEndAt(), session.getTimeZone(), session.getStatus(),
                 session.getCreatedAt(), session.getUpdatedAt());
     }

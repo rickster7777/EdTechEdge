@@ -30,6 +30,16 @@ spring:
         enable.idempotence: true
 
 app:
+  booking:
+    max-active-bookings: ${MAX_ACTIVE_BOOKINGS:3}
+    pending-retry-interval: ${BOOKING_PENDING_RETRY_INTERVAL:30000}
+  services:
+    session:
+      base-url: ${SESSION_SERVICE_URL:http://localhost:8082}
+    user:
+      base-url: ${USER_SERVICE_URL:http://localhost:8081}
   kafka:
     enabled: ${KAFKA_ENABLED:true}
+    reservation-events-topic: edtech.reservation-events.v1
     session-inventory-topic: edtech.session-inventory.v1
+    booking-events-topic: edtech.booking-events.v1

@@ -1,9 +1,9 @@
 package com.edtech.bookingservice.controller;
 
 import com.edtech.bookingservice.domain.BookingResult;
-import com.edtech.bookingservice.dto.BookableSessionResponse;
 import com.edtech.bookingservice.dto.BookingResponse;
 import com.edtech.bookingservice.dto.CreateBookingRequest;
+import com.edtech.bookingservice.dto.SessionCatalogResponse;
 import com.edtech.bookingservice.service.BookingCancellationService;
 import com.edtech.bookingservice.service.BookingCommandService;
 import com.edtech.bookingservice.service.BookingQueryService;
@@ -22,7 +22,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/api/v1")
+@RequestMapping({"/api/v1", "/api"})
 public class BookingController {
 
     private final BookingCommandService commandService;
@@ -38,12 +38,12 @@ public class BookingController {
     }
 
     @GetMapping("/sessions")
-    public List<BookableSessionResponse> listSessions() {
+    public List<SessionCatalogResponse> listSessions() {
         return queryService.listSessions();
     }
 
     @GetMapping("/sessions/{sessionId}")
-    public BookableSessionResponse getSession(@PathVariable UUID sessionId) {
+    public SessionCatalogResponse getSession(@PathVariable UUID sessionId) {
         return queryService.getSession(sessionId);
     }
 

@@ -86,6 +86,8 @@ services:
       BOOKING_DB_URL: jdbc:postgresql://postgres:5432/edtech_booking_service
       DB_PASSWORD: ${POSTGRES_PASSWORD:-change-me-local-only}
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      USER_SERVICE_URL: http://user-service:8081
+      SESSION_SERVICE_URL: http://session-service:8082
     ports:
       - "127.0.0.1:8083:8083"
     depends_on:

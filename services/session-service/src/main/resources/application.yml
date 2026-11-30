@@ -37,7 +37,11 @@ logging:
     org.springframework.web: INFO
 
 app:
+  reservation:
+    hold-duration: ${RESERVATION_HOLD_DURATION:PT5M}
+    expiry-poll-interval: ${RESERVATION_EXPIRY_POLL_INTERVAL:1000}
   kafka:
     enabled: ${KAFKA_ENABLED:true}
     session-inventory-topic: edtech.session-inventory.v1
+    reservation-events-topic: edtech.reservation-events.v1
     outbox-poll-interval: 1000

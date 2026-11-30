@@ -28,6 +28,8 @@ public class IdempotencyRecord {
     @Column(nullable = false, length = 64)
     private String requestHash;
 
+    private UUID bookingId;
+
     @Column(nullable = false)
     private int responseStatus;
 
@@ -42,12 +44,23 @@ public class IdempotencyRecord {
 
     public IdempotencyRecord(UUID callerId, String idempotencyKey, String requestHash,
                              int responseStatus, String responseBody) {
+        this(callerId, idempotencyKey, requestHash, null, responseStatus, responseBody);
+    }
+
+    public IdempotencyRecord(UUID callerId, String idempotencyKey, String requestHash, UUID bookingId,
+                             int responseStatus, String responseBody) {
         this.callerId = callerId;
         this.idempotencyKey = idempotencyKey;
         this.requestHash = requestHash;
+        this.bookingId = bookingId;
         this.responseStatus = responseStatus;
         this.responseBody = responseBody;
         this.createdAt = Instant.now();
+    }
+
+    public void updateResponse(int responseStatus, String responseBody) {
+        this.responseStatus = responseStatus;
+        this.responseBody = responseBody;
     }
 
     public UUID getCallerId() {
@@ -68,5 +81,9 @@ public class IdempotencyRecord {
 
     public String getResponseBody() {
         return responseBody;
+    }
+
+    public UUID getBookingId() {
+        return bookingId;
     }
 }

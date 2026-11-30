@@ -1,4 +1,4 @@
 -------------------------------------------------------------------------------
 Test set: com.edtech.sessionservice.integration.SessionControllerContractTest
 -------------------------------------------------------------------------------
-Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 28.59 s -- in com.edtech.sessionservice.integration.SessionControllerContractTest
+Tests run: 10, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 26.60 s -- in com.edtech.sessionservice.integration.SessionControllerContractTest

@@ -12,7 +12,6 @@ import jakarta.persistence.Table;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.util.UUID;
 import lombok.AccessLevel;
@@ -40,17 +39,16 @@ public class User {
     private String email;
 
     @NotBlank
-    @Size(min = 8, max = 255)
-    @Column(nullable = false)
-    private String passwordHash;
-
-    @NotBlank
     @Column(nullable = false)
     private String fullName;
 
     @Column
     @Setter
     private String phoneNumber;
+
+    @Column(length = 2048)
+    @Setter
+    private String profileImage;
 
     @NotNull
     @Enumerated(EnumType.STRING)
@@ -76,16 +74,15 @@ public class User {
     @Column(nullable = false)
     private Instant updatedAt;
 
-    public static User register(String email, String passwordHash, String fullName, String phoneNumber,
-                                UserRole role, UUID instituteId) {
+    public static User register(String email, String fullName, String phoneNumber, UserRole role,
+                                String profileImage) {
         User user = new User();
-        user.email = email.trim();
-        user.passwordHash = passwordHash;
+        user.email = email;
         user.fullName = fullName.trim();
         user.phoneNumber = phoneNumber;
+        user.profileImage = profileImage;
         user.role = role;
         user.status = UserStatus.ACTIVE;
-        user.instituteId = instituteId;
         return user;
     }
 

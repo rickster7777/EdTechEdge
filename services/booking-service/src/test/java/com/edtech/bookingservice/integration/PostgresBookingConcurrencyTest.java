@@ -2,16 +2,22 @@ package com.edtech.bookingservice.integration;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 import com.edtech.bookingservice.domain.Booking;
-import com.edtech.bookingservice.domain.BookableSession;
-import com.edtech.bookingservice.domain.SessionType;
-import com.edtech.bookingservice.messaging.SessionInventoryEvent;
-import com.edtech.bookingservice.repository.BookableSessionRepository;
+import com.edtech.bookingservice.domain.BookingStatus;
+import com.edtech.bookingservice.dto.ReservationRequest;
+import com.edtech.bookingservice.dto.ReservationResponse;
+import com.edtech.bookingservice.dto.SessionCatalogResponse;
+import com.edtech.bookingservice.dto.UserProfileResponse;
+import com.edtech.bookingservice.repository.BookingOutboxRepository;
 import com.edtech.bookingservice.repository.BookingRepository;
 import com.edtech.bookingservice.repository.IdempotencyRepository;
-import com.edtech.bookingservice.service.InventoryProjectionService;
+import com.edtech.bookingservice.service.SessionServiceClient;
+import com.edtech.bookingservice.service.UserServiceClient;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -24,15 +30,16 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.containers.PostgreSQLContainer;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -40,8 +47,8 @@ import org.testcontainers.containers.PostgreSQLContainer;
 @Testcontainers(disabledWithoutDocker = true)
 class PostgresBookingConcurrencyTest {
 
-    private static final UUID TEACHER_ID = UUID.fromString("f1f74db4-e6fd-49ef-a015-86113c8e8f91");
-    private static final UUID BASE_STUDENT_ID = UUID.fromString("239d5f87-38de-4ac7-a617-66214f95f7ce");
+    private static final UUID STUDENT_ID = UUID.fromString("239d5f87-38de-4ac7-a617-66214f95f7ce");
+    private static final UUID RESERVATION_ID = UUID.fromString("d6ed3df7-8cb6-48f8-8141-3cc3b8f1ef3a");
 
     @Container
     static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
@@ -57,81 +64,75 @@ class PostgresBookingConcurrencyTest {
     private MockMvc mockMvc;
 
     @Autowired
-    private BookableSessionRepository sessionRepository;
-
-    @Autowired
     private BookingRepository bookingRepository;
 
     @Autowired
     private IdempotencyRepository idempotencyRepository;
 
     @Autowired
-    private InventoryProjectionService projectionService;
+    private BookingOutboxRepository outboxRepository;
+
+    @MockBean
+    private SessionServiceClient sessionServiceClient;
+
+    @MockBean
+    private UserServiceClient userServiceClient;
 
     @BeforeEach
     void cleanUp() {
         idempotencyRepository.deleteAll();
+        outboxRepository.deleteAll();
         bookingRepository.deleteAll();
-        sessionRepository.deleteAll();
+        when(userServiceClient.getUser(any(UUID.class)))
+                .thenAnswer(invocation -> new UserProfileResponse(invocation.getArgument(0), "STUDENT", "ACTIVE"));
+        when(sessionServiceClient.getSession(any(UUID.class)))
+                .thenAnswer(invocation -> publishedSession(invocation.getArgument(0)));
+        when(sessionServiceClient.reserve(any(ReservationRequest.class)))
+                .thenAnswer(invocation -> {
+                    ReservationRequest request = invocation.getArgument(0);
+                    return new ReservationResponse(RESERVATION_ID, request.reservationRequestId(),
+                            request.bookingId(), request.sessionId(), request.studentId(),
+                            "HELD", Instant.now().plusSeconds(300));
+                });
+        when(sessionServiceClient.confirm(any(UUID.class)))
+                .thenAnswer(invocation -> new ReservationResponse(RESERVATION_ID, "request-id",
+                        null, null, null, "CONFIRMED", Instant.now().plusSeconds(300)));
     }
 
     @Test
-    void onlyOneStudentCanClaimTheLastSeatConcurrently() throws Exception {
-        UUID sessionId = createSession(5);
-        for (int index = 0; index < 4; index++) {
-            postBooking(student(index), sessionId, "seed-" + index);
-        }
-
+    void concurrentRequestsCannotExceedStudentBookingLimit() throws Exception {
+        postBooking(STUDENT_ID, UUID.randomUUID(), "seed-one");
+        postBooking(STUDENT_ID, UUID.randomUUID(), "seed-two");
         List<MvcResult> results = race(
-                () -> postBooking(student(10), sessionId, "last-seat-a"),
-                () -> postBooking(student(11), sessionId, "last-seat-b"));
+                () -> postBooking(STUDENT_ID, UUID.randomUUID(), "race-a"),
+                () -> postBooking(STUDENT_ID, UUID.randomUUID(), "race-b"));
 
         assertEquals(1, results.stream().filter(result -> result.getResponse().getStatus() == 201).count());
         assertEquals(1, results.stream().filter(result -> result.getResponse().getStatus() == 409).count());
-        assertEquals(5, bookingRepository.count());
-        assertEquals(5, sessionRepository.findById(sessionId).orElseThrow().getBookedCount());
+        assertEquals(3, bookingRepository.count());
+        assertEquals(3, bookingRepository.countByStudentIdAndStatusIn(
+                STUDENT_ID, List.of(BookingStatus.PENDING, BookingStatus.CONFIRMED)));
     }
 
     @Test
     void parallelRetriesWithSameIdempotencyKeyCreateOneLogicalBooking() throws Exception {
-        UUID sessionId = createSession(5);
+        UUID sessionId = UUID.randomUUID();
         List<MvcResult> results = race(
-                () -> postBooking(BASE_STUDENT_ID, sessionId, "same-key"),
-                () -> postBooking(BASE_STUDENT_ID, sessionId, "same-key"));
+                () -> postBooking(STUDENT_ID, sessionId, "same-key"),
+                () -> postBooking(STUDENT_ID, sessionId, "same-key"));
 
         assertEquals(201, results.get(0).getResponse().getStatus());
         assertEquals(201, results.get(1).getResponse().getStatus());
         assertEquals(results.get(0).getResponse().getContentAsString(),
                 results.get(1).getResponse().getContentAsString());
         assertEquals(1, bookingRepository.count());
-        assertEquals(1, sessionRepository.findById(sessionId).orElseThrow().getBookedCount());
     }
 
-    @Test
-    void parallelDifferentKeysForOneStudentCannotCreateMultipleBookings() throws Exception {
-        UUID sessionId = createSession(5);
-        List<MvcResult> results = race(
-                () -> postBooking(BASE_STUDENT_ID, sessionId, "student-key-a"),
-                () -> postBooking(BASE_STUDENT_ID, sessionId, "student-key-b"));
-
-        assertEquals(1, results.stream().filter(result -> result.getResponse().getStatus() == 201).count());
-        assertEquals(1, results.stream().filter(result -> result.getResponse().getStatus() == 409).count());
-        assertEquals(1, bookingRepository.count());
-        assertEquals(1, sessionRepository.findById(sessionId).orElseThrow().getBookedCount());
-    }
-
-    private UUID createSession(int capacity) {
-        UUID sessionId = UUID.randomUUID();
+    private SessionCatalogResponse publishedSession(UUID sessionId) {
         Instant startAt = Instant.now().plusSeconds(86_400);
-        projectionService.apply(new SessionInventoryEvent(UUID.randomUUID(), 1, sessionId, 1, TEACHER_ID,
-                "Concurrency test", null, SessionType.GROUP, capacity, startAt,
-                startAt.plusSeconds(3600), "UTC", SessionInventoryEvent.SourceSessionStatus.PUBLISHED,
-                Instant.now()));
-        return sessionId;
-    }
-
-    private UUID student(int index) {
-        return new UUID(BASE_STUDENT_ID.getMostSignificantBits(), BASE_STUDENT_ID.getLeastSignificantBits() + index);
+        return new SessionCatalogResponse(sessionId, UUID.randomUUID(), "Concurrency test", null,
+                "GROUP", 5, 5, startAt, startAt.plusSeconds(3600), "UTC", "PUBLISHED",
+                Instant.now(), Instant.now());
     }
 
     private MvcResult postBooking(UUID studentId, UUID sessionId, String key) {

@@ -17,5 +17,8 @@ spring:
     baseline-on-migrate: true
     baseline-version: 1
 app:
+  reservation:
+    hold-duration: PT5M
+    expiry-poll-interval: 3600000
   kafka:
     enabled: false

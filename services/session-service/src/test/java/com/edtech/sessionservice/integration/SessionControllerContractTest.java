@@ -12,9 +12,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.edtech.sessionservice.domain.SessionStatus;
 import com.edtech.sessionservice.domain.TeachingSession;
+import com.edtech.sessionservice.domain.SeatReservation;
+import com.edtech.sessionservice.repository.ReservationOutboxRepository;
+import com.edtech.sessionservice.repository.SeatReservationRepository;
 import com.edtech.sessionservice.repository.SessionRepository;
 import com.edtech.sessionservice.repository.SessionOutboxRepository;
 import com.edtech.sessionservice.repository.TeacherScheduleLockRepository;
+import com.edtech.sessionservice.service.ReservationExpiryScheduler;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -28,6 +32,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -43,15 +48,29 @@ class SessionControllerContractTest {
     @Autowired
     private SessionRepository sessionRepository;
 
-        @Autowired
-        private SessionOutboxRepository outboxRepository;
+    @Autowired
+    private SessionOutboxRepository outboxRepository;
+
+    @Autowired
+    private SeatReservationRepository reservationRepository;
+
+    @Autowired
+    private ReservationOutboxRepository reservationOutboxRepository;
 
     @Autowired
     private TeacherScheduleLockRepository scheduleLockRepository;
 
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private ReservationExpiryScheduler expiryScheduler;
+
     @BeforeEach
     void cleanUp() {
-                outboxRepository.deleteAll();
+        reservationOutboxRepository.deleteAll();
+        reservationRepository.deleteAll();
+        outboxRepository.deleteAll();
         sessionRepository.deleteAll();
         scheduleLockRepository.deleteAll();
     }
@@ -208,6 +227,172 @@ class SessionControllerContractTest {
     }
 
     @Test
+    void shouldReserveConfirmReleaseAndEnforceCapacityIdempotently() throws Exception {
+        UUID sessionId = create("Reservable group", "2030-04-20T10:00:00Z", "2030-04-20T11:00:00Z");
+        mockMvc.perform(post("/api/v1/sessions/{id}/publish", sessionId)
+                        .header("X-Test-Teacher-Id", TEACHER_ID))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.availableSeats").value(5));
+
+        UUID bookingId = UUID.randomUUID();
+        UUID studentId = UUID.randomUUID();
+        String requestId = UUID.randomUUID().toString();
+        String reservation = reservationRequest(requestId, bookingId, sessionId, studentId);
+        MvcResult firstHold = mockMvc.perform(post("/api/v1/internal/reservations")
+                        .contentType(MediaType.APPLICATION_JSON).content(reservation))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("HELD"))
+                .andReturn();
+        String reservationId = new com.fasterxml.jackson.databind.ObjectMapper()
+                .readTree(firstHold.getResponse().getContentAsString()).get("reservationId").asText();
+
+        mockMvc.perform(post("/api/v1/internal/reservations")
+                        .contentType(MediaType.APPLICATION_JSON).content(reservation))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.reservationId").value(reservationId));
+        mockMvc.perform(get("/api/v1/sessions/{id}", sessionId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.availableSeats").value(4));
+
+        mockMvc.perform(post("/api/v1/internal/reservations/{id}/confirm", reservationId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CONFIRMED"));
+        mockMvc.perform(post("/api/v1/internal/reservations/{id}/confirm", reservationId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CONFIRMED"));
+
+        UUID secondBookingId = UUID.randomUUID();
+        for (int i = 0; i < 4; i++) {
+            mockMvc.perform(post("/api/v1/internal/reservations")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(reservationRequest(UUID.randomUUID().toString(), secondBookingId,
+                                    sessionId, UUID.randomUUID())))
+                    .andExpect(status().isCreated());
+        }
+        mockMvc.perform(post("/api/v1/internal/reservations")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(reservationRequest(UUID.randomUUID().toString(), UUID.randomUUID(),
+                                sessionId, UUID.randomUUID())))
+                .andExpect(status().isConflict());
+        mockMvc.perform(put("/api/v1/sessions/{id}", sessionId)
+                        .header("X-Test-Teacher-Id", TEACHER_ID)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(request("Too small", "2030-04-20T10:00:00Z", "2030-04-20T11:00:00Z",
+                                "UTC", 4, "GROUP")))
+                .andExpect(status().isConflict());
+
+        mockMvc.perform(post("/api/v1/internal/reservations/{id}/release", reservationId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("RELEASED"));
+        mockMvc.perform(post("/api/v1/internal/reservations/{id}/release", reservationId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("RELEASED"));
+        mockMvc.perform(get("/api/v1/sessions/{id}", sessionId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.availableSeats").value(1));
+    }
+
+    @Test
+    void shouldExpireHoldsAndReleaseTheirSeats() throws Exception {
+        UUID sessionId = create("Expiring group", "2030-04-25T10:00:00Z", "2030-04-25T11:00:00Z");
+        mockMvc.perform(post("/api/v1/sessions/{id}/publish", sessionId)
+                        .header("X-Test-Teacher-Id", TEACHER_ID))
+                .andExpect(status().isOk());
+        String requestId = UUID.randomUUID().toString();
+        mockMvc.perform(post("/api/v1/internal/reservations")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(reservationRequest(requestId, UUID.randomUUID(), sessionId, UUID.randomUUID())))
+                .andExpect(status().isCreated());
+        SeatReservation reservation = reservationRepository.findByReservationRequestId(requestId).orElseThrow();
+        jdbcTemplate.update("update seat_reservations set expires_at = ? where id = ?",
+                java.sql.Timestamp.from(java.time.Instant.now().minusSeconds(1)), reservation.getId());
+
+        expiryScheduler.expireReservations();
+        mockMvc.perform(get("/api/v1/internal/reservations/by-request/{id}", requestId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("EXPIRED"));
+        mockMvc.perform(get("/api/v1/sessions/{id}", sessionId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.availableSeats").value(5));
+    }
+
+    @Test
+    void concurrentRequestsCannotReserveTheLastSeatTwice() throws Exception {
+        UUID sessionId = create("Last seat", "2030-04-30T10:00:00Z", "2030-04-30T11:00:00Z");
+        mockMvc.perform(put("/api/v1/sessions/{id}", sessionId)
+                        .header("X-Test-Teacher-Id", TEACHER_ID)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(request("Last seat", "2030-04-30T10:00:00Z", "2030-04-30T11:00:00Z",
+                                "UTC", 1, "ONE_TO_ONE")))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/v1/sessions/{id}/publish", sessionId)
+                        .header("X-Test-Teacher-Id", TEACHER_ID))
+                .andExpect(status().isOk());
+
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
+        CompletableFuture<Integer> first = CompletableFuture.supplyAsync(
+                () -> reserveAfterGate(sessionId, ready, start));
+        CompletableFuture<Integer> second = CompletableFuture.supplyAsync(
+                () -> reserveAfterGate(sessionId, ready, start));
+        assertTrue(ready.await(5, TimeUnit.SECONDS));
+        start.countDown();
+        int firstStatus = first.get(10, TimeUnit.SECONDS);
+        int secondStatus = second.get(10, TimeUnit.SECONDS);
+
+        assertTrue((firstStatus == 201 && secondStatus == 409) || (firstStatus == 409 && secondStatus == 201));
+        assertEquals(1, reservationRepository.count());
+        mockMvc.perform(get("/api/v1/sessions/{id}", sessionId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.availableSeats").value(0));
+    }
+
+    @Test
+    void unpublishingReleasesHoldsAndCancellingReleasesConfirmedSeats() throws Exception {
+        UUID sessionId = create("Release lifecycle", "2030-05-05T10:00:00Z", "2030-05-05T11:00:00Z");
+        mockMvc.perform(post("/api/v1/sessions/{id}/publish", sessionId)
+                        .header("X-Test-Teacher-Id", TEACHER_ID))
+                .andExpect(status().isOk());
+        String holdRequestId = UUID.randomUUID().toString();
+        mockMvc.perform(post("/api/v1/internal/reservations")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(reservationRequest(holdRequestId, UUID.randomUUID(), sessionId, UUID.randomUUID())))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        mockMvc.perform(post("/api/v1/sessions/{id}/unpublish", sessionId)
+                        .header("X-Test-Teacher-Id", TEACHER_ID))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.availableSeats").value(5));
+        mockMvc.perform(get("/api/v1/internal/reservations/by-request/{id}", holdRequestId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("RELEASED"));
+
+        mockMvc.perform(post("/api/v1/sessions/{id}/publish", sessionId)
+                        .header("X-Test-Teacher-Id", TEACHER_ID))
+                .andExpect(status().isOk());
+        String confirmedResponse = mockMvc.perform(post("/api/v1/internal/reservations")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(reservationRequest(UUID.randomUUID().toString(),
+                                UUID.randomUUID(), sessionId, UUID.randomUUID())))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        UUID confirmedId = UUID.fromString(new com.fasterxml.jackson.databind.ObjectMapper()
+                .readTree(confirmedResponse).get("reservationId").asText());
+        mockMvc.perform(post("/api/v1/internal/reservations/{id}/confirm", confirmedId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CONFIRMED"));
+
+        mockMvc.perform(delete("/api/v1/sessions/{id}", sessionId)
+                        .header("X-Test-Teacher-Id", TEACHER_ID))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.availableSeats").value(5));
+        mockMvc.perform(get("/api/v1/internal/reservations/by-request/{id}",
+                        confirmedResponseRequestId(confirmedResponse)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("RELEASED"));
+    }
+
+    @Test
     void concurrentOverlappingPublishRequestsMustHaveOnlyOneWinner() throws Exception {
         UUID first = create("Concurrent A", "2030-02-15T10:00:00Z", "2030-02-15T11:00:00Z");
         UUID second = create("Concurrent B", "2030-02-15T10:30:00Z", "2030-02-15T11:30:00Z");
@@ -272,6 +457,22 @@ class SessionControllerContractTest {
         }
     }
 
+    private int reserveAfterGate(UUID sessionId, CountDownLatch ready, CountDownLatch start) {
+        ready.countDown();
+        try {
+            if (!start.await(5, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("Reservation concurrency test gate timed out");
+            }
+            return mockMvc.perform(post("/api/v1/internal/reservations")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(reservationRequest(UUID.randomUUID().toString(),
+                                    UUID.randomUUID(), sessionId, UUID.randomUUID())))
+                    .andReturn().getResponse().getStatus();
+        } catch (Exception exception) {
+            throw new IllegalStateException(exception);
+        }
+    }
+
     private MvcResult createAfterGate(CountDownLatch ready, CountDownLatch start, String title, String startAt) {
         ready.countDown();
         try {
@@ -302,5 +503,21 @@ class SessionControllerContractTest {
                   "timeZone": "%s"
                 }
                 """.formatted(title, sessionType, capacity, startAt, endAt, timeZone);
+    }
+
+    private String reservationRequest(String requestId, UUID bookingId, UUID sessionId, UUID studentId) {
+        return """
+                {
+                  "reservationRequestId": "%s",
+                  "bookingId": "%s",
+                  "sessionId": "%s",
+                  "studentId": "%s"
+                }
+                """.formatted(requestId, bookingId, sessionId, studentId);
+    }
+
+    private String confirmedResponseRequestId(String response) throws Exception {
+        return new com.fasterxml.jackson.databind.ObjectMapper().readTree(response)
+                .get("reservationRequestId").asText();
     }
 }
